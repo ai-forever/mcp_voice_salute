@@ -22,7 +22,8 @@ async def sber_stt_record_and_recognize() -> str:
     auth_token = os.getenv("SALUTE_SPEECH")
     if not auth_token:
         raise ValueError("Environment variable SALUTE_SPEECH not set")
-
+    sample_rate = os.getenv("MIC_SAMPLE_RATE", 16000)
+    device_index = os.getenv("MIC_DEVICE_INDEX", 0)
     # Получаем access_token
     rq_uid = str(uuid.uuid4())
     oauth_url = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
@@ -45,17 +46,18 @@ async def sber_stt_record_and_recognize() -> str:
     recognizer.pause_threshold = 3.0
     print("Recording... Speak into the microphone.")
     try:
-        with sr.Microphone(sample_rate=16000) as mic:
+        with sr.Microphone(sample_rate=sample_rate, device_index=device_index) as mic:
+            recognizer.adjust_for_ambient_noise(mic, duration=0.5) # 
             audio = await asyncio.to_thread(recognizer.listen, mic)
     except Exception as e:
         raise RuntimeError(f"Microphone error: {e}")
 
-    pcm_data = audio.get_raw_data(convert_rate=16000, convert_width=2)
+    pcm_data = audio.get_raw_data(convert_rate=sample_rate, convert_width=2)
 
     stt_url = "https://smartspeech.sber.ru/rest/v1/speech:recognize"
     stt_headers = {
         "Authorization": f"Bearer {access_token}",
-        "Content-Type": "audio/x-pcm;bit=16;rate=16000"
+        "Content-Type": f"audio/x-pcm;bit=16;rate={sample_rate}"
     }
     async with httpx.AsyncClient(verify=False) as client:
         resp2 = await client.post(stt_url, headers=stt_headers, content=pcm_data)
